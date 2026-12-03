@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111315">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Mis finanzas</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Pantalla de conexión inicial -->
+  <div id="setupScreen" class="setup-screen" hidden>
+    <div class="setup-card">
+      <div class="brand-row">
+        <span class="brand-dot"></span>
+        <h1>Mis finanzas</h1>
+      </div>
+      <p class="muted">Conecta esta web con tu Google Apps Script para gestionar tus finanzas sin abrir Excel. Los datos se guardan solo en tu navegador.</p>
+      <form id="setupForm" class="stack">
+        <label class="field-label">
+          <span>URL de la aplicación web (Apps Script)</span>
+          <input type="url" id="setupUrl" placeholder="https://script.google.com/macros/s/.../exec" required>
+        </label>
+        <label class="field-label">
+          <span>Clave secreta (WEBHOOK_TOKEN)</span>
+          <input type="password" id="setupToken" placeholder="Tu contraseña configurada en Apps Script" required>
+        </label>
+        <button type="submit" class="btn primary" id="setupSubmit">Conectar</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Layout principal (Sidebar en PC + Bottom nav en móvil) -->
+  <div id="appShell" class="shell" hidden>
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand-row">
+          <span class="brand-dot"></span>
+          <span class="brand-name">Mis finanzas</span>
+        </div>
+        <button type="button" class="btn primary full" id="btnAddDesktop">+ Nuevo movimiento</button>
+      </div>
+      <nav class="side-nav" id="sideNav"></nav>
+      <div class="sidebar-foot">
+        <button type="button" class="btn ghost full" id="btnSyncDesktop">Sincronizar ahora</button>
+        <small id="statusDesktop" class="muted"></small>
+      </div>
+    </aside>
+
+    <div class="content-wrap">
+      <header class="mobile-header">
+        <div>
+          <small id="statusMobile" class="muted">Mis finanzas</small>
+          <h1 id="pageTitle">Inicio</h1>
+        </div>
+        <button type="button" class="btn ghost sm" id="btnSyncMobile" title="Actualizar">↻</button>
+      </header>
+
+      <main id="main" class="main"></main>
+    </div>
+
+    <!-- Barra inferior solo móvil -->
+    <nav class="bottom-nav" id="bottomNav"></nav>
+    <button type="button" class="fab" id="btnAddMobile" aria-label="Nuevo movimiento">+</button>
+  </div>
+
+  <!-- Modal genérico (Nuevo / Editar movimiento / Ajustar saldo / Nueva regla) -->
+  <div id="modal" class="modal-backdrop" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h2 id="modalTitle">Movimiento</h2>
+        <button type="button" class="btn ghost sm" id="modalClose">✕</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
