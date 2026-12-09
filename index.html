@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#111315">
+  <meta name="theme-color" content="#F5F1E8">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>Mis finanzas</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Inter:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -17,7 +17,13 @@
   <div id="setupScreen" class="setup-screen" hidden>
     <div class="setup-card">
       <div class="brand-row">
-        <span class="brand-dot"></span>
+        <svg class="brand-logo" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+          <rect x="1" y="1" width="30" height="30" rx="8" fill="#FBF9F4" stroke="#DED6C7" stroke-width="1.5"/>
+          <rect x="7.5" y="11" width="4.2" height="13" rx="2.1" fill="#241F1C"/>
+          <rect x="13.9" y="14.5" width="4.2" height="9.5" rx="2.1" fill="#C86442"/>
+          <rect x="20.3" y="10" width="4.2" height="14" rx="2.1" fill="#527359"/>
+          <circle cx="22.4" cy="7.2" r="1.7" fill="#C86442"/>
+        </svg>
         <h1>Mis finanzas</h1>
       </div>
       <p class="muted">Conecta esta web con tu Google Apps Script para gestionar tus finanzas sin abrir Excel. Los datos se guardan solo en tu navegador.</p>
@@ -35,41 +41,45 @@
     </div>
   </div>
 
-  <!-- Layout principal (Sidebar en PC + Bottom nav en móvil) -->
+  <!-- Layout principal con cabecera minimalista y menú desplegable -->
   <div id="appShell" class="shell" hidden>
-    <aside class="sidebar">
-      <div class="sidebar-top">
-        <div class="brand-row">
-          <span class="brand-dot"></span>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button type="button" class="brand-btn" id="brandHome" aria-label="Ir a Inicio">
+          <svg class="brand-logo" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+            <rect x="1" y="1" width="30" height="30" rx="8" fill="#FBF9F4" stroke="#DED6C7" stroke-width="1.5"/>
+            <rect x="7.5" y="11" width="4.2" height="13" rx="2.1" fill="#241F1C"/>
+            <rect x="13.9" y="14.5" width="4.2" height="9.5" rx="2.1" fill="#C86442"/>
+            <rect x="20.3" y="10" width="4.2" height="14" rx="2.1" fill="#527359"/>
+            <circle cx="22.4" cy="7.2" r="1.7" fill="#C86442"/>
+          </svg>
           <span class="brand-name">Mis finanzas</span>
+        </button>
+
+        <div class="topbar-actions">
+          <button type="button" class="btn primary sm" id="btnAdd">+ Gasto</button>
+          <button type="button" class="btn ghost sm" id="btnSync" title="Sincronizar datos">↻</button>
+
+          <div class="menu-wrap">
+            <button type="button" class="btn menu-trigger sm" id="menuToggle" aria-expanded="false" aria-haspopup="true">
+              <span id="menuCurrentLabel">Inicio</span>
+              <span class="menu-icon" aria-hidden="true">☰</span>
+            </button>
+            <div id="dropdownMenu" class="dropdown-menu" hidden>
+              <nav id="dropdownNav" class="dropdown-list"></nav>
+              <div class="dropdown-foot">
+                <small id="statusText" class="muted">Sincronizado</small>
+              </div>
+            </div>
+          </div>
         </div>
-        <button type="button" class="btn primary full" id="btnAddDesktop">+ Nuevo movimiento</button>
       </div>
-      <nav class="side-nav" id="sideNav"></nav>
-      <div class="sidebar-foot">
-        <button type="button" class="btn ghost full" id="btnSyncDesktop">Sincronizar ahora</button>
-        <small id="statusDesktop" class="muted"></small>
-      </div>
-    </aside>
+    </header>
 
-    <div class="content-wrap">
-      <header class="mobile-header">
-        <div>
-          <small id="statusMobile" class="muted">Mis finanzas</small>
-          <h1 id="pageTitle">Inicio</h1>
-        </div>
-        <button type="button" class="btn ghost sm" id="btnSyncMobile" title="Actualizar">↻</button>
-      </header>
-
-      <main id="main" class="main"></main>
-    </div>
-
-    <!-- Barra inferior solo móvil -->
-    <nav class="bottom-nav" id="bottomNav"></nav>
-    <button type="button" class="fab" id="btnAddMobile" aria-label="Nuevo movimiento">+</button>
+    <main id="main" class="main"></main>
   </div>
 
-  <!-- Modal genérico (Nuevo / Editar movimiento / Ajustar saldo / Nueva regla) -->
+  <!-- Modal genérico -->
   <div id="modal" class="modal-backdrop" hidden>
     <div class="modal-panel" role="dialog" aria-modal="true">
       <div class="modal-head">

@@ -1,17 +1,16 @@
 (function () {
   const MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
   const SECCIONES = [
-    { id: "inicio", t: "Inicio", ic: "⌂" },
-    { id: "movimientos", t: "Movimientos", ic: "⇄" },
-    { id: "presupuesto", t: "Presupuesto", ic: "◔" },
-    { id: "huchas", t: "Huchas", ic: "◈" },
-    { id: "calendario", t: "Calendario", ic: "▦" },
-    { id: "cuentas", t: "Cuentas", ic: "▤" },
-    { id: "reglas", t: "Reglas", ic: "⚙" },
-    { id: "evolucion", t: "Evolución", ic: "↗" },
-    { id: "ajustes", t: "Ajustes", ic: "⋯" }
+    { id: "inicio", t: "Inicio" },
+    { id: "movimientos", t: "Movimientos" },
+    { id: "presupuesto", t: "Presupuesto" },
+    { id: "huchas", t: "Huchas" },
+    { id: "calendario", t: "Calendario" },
+    { id: "cuentas", t: "Cuentas" },
+    { id: "reglas", t: "Reglas" },
+    { id: "evolucion", t: "Evolución" },
+    { id: "ajustes", t: "Ajustes" }
   ];
-  const MOBILE_TABS = ["inicio", "movimientos", "presupuesto", "huchas", "mas"];
 
   const $ = (id) => document.getElementById(id);
   const eur0 = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
@@ -62,11 +61,11 @@
     const p = String(c || "").split(" - "), a = (p[0] || "").trim(), b = (p[1] || "").trim();
     let n = (/^(bizum|transferencia|traspaso|varios|pago|recibo|adeudo|compra|cargo)/i.test(a) && b)
       ? b.replace(/^(enviado|compra|recibido)\s*:\s*/i, "") : a;
-    n = n.replace(/\s+concepto\b.*$/i, "").replace(/^pago movil en\s+/i, "").replace(/,.*$/, "").replace(/\s+/g, " ").slice(0, 32).trim();
+    n = n.replace(/\s+concepto\b.*$/i, "").replace(/^pago movil en\s+/i, "").replace(/,.*$/, "").replace(/\s+/g, " ").slice(0, 34).trim();
     return n ? n.charAt(0).toUpperCase() + n.slice(1).toLowerCase() : "Sin nombre";
   }
 
-  /* ---------- API (CORS simple POST text/plain para Apps Script) ---------- */
+  /* ---------- API ---------- */
   async function api(accion, extra) {
     if (!cfg.url || !cfg.token) throw new Error("Falta configurar la conexión.");
     const res = await fetch(cfg.url, {
@@ -158,12 +157,10 @@
       else if (x.tipo === "Ingreso") ingresos += x.importe;
       else if (x.tipo === "Ahorro") ahorro += Math.abs(x.importe);
     });
-    const seen = {};
     let previsto = 0;
     const cats = D.cats.filter((c) => !c.ingreso).map((c) => {
       const o = { nombre: c.nombre, previsto: 0, real: 0, partidas: [] };
       c.partidas.forEach((p) => {
-        seen[p.nombre] = 1;
         const r = gasto[p.nombre] || 0;
         o.previsto += p.previsto; o.real += r;
         o.partidas.push({ nombre: p.nombre, previsto: p.previsto, real: r, fila: p.fila });
@@ -174,7 +171,51 @@
     return { cats, gastado: total, previsto, ingresos, ahorro };
   }
 
-  /* ---------- Carga y navegación ---------- */
+  /* ---------- Menú desplegable ---------- */
+  function toggleMenu(forzar) {
+    const menu = $("dropdownMenu");
+    const btn = $("menuToggle");
+    const abrir = forzar !== undefined ? forzar : menu.hidden;
+    menu.hidden = !abrir;
+    btn.setAttribute("aria-expanded", String(abrir));
+  }
+  $("menuToggle").onclick = (e) => { e.stopPropagation(); toggleMenu(); };
+  document.addEventListener("click", (e) => {
+    if (!$("dropdownMenu").hidden && !e.target.closest(".menu-wrap")) toggleMenu(false);
+  });
+
+  function ir(id) {
+    sec = id;
+    toggleMenu(false);
+    try { localStorage.setItem("mf_sec_v3", id); } catch (e) {}
+    pintarNav();
+    pintar();
+    window.scrollTo(0, 0);
+  }
+
+  function pintarNav() {
+    const np = pendientes().length;
+    const actual = SECCIONES.find((s) => s.id === sec) || SECCIONES[0];
+    $("menuCurrentLabel").textContent = actual.t + (np ? " (" + np + ")" : "");
+
+    const nav = $("dropdownNav");
+    nav.textContent = "";
+    SECCIONES.forEach((s) => {
+      const b = el("button", "drop-item" + (sec === s.id ? " active" : ""));
+      b.type = "button";
+      b.appendChild(el("span", null, s.t));
+      if (s.id === "movimientos" && np) b.appendChild(el("span", "nav-badge", String(np)));
+      b.onclick = () => ir(s.id);
+      nav.appendChild(b);
+    });
+  }
+
+  function pintarEstado() {
+    $("statusText").textContent = cargando
+      ? "Sincronizando…"
+      : (actualizado ? "Actualizado " + hace(actualizado) : "Sincronizado");
+  }
+
   async function cargar() {
     if (cargando) return;
     cargando = true;
@@ -183,7 +224,7 @@
       const data = await api("getDatos");
       raw = data;
       actualizado = Date.now();
-      try { localStorage.setItem("mf_cache_v2", JSON.stringify({ t: actualizado, r: raw })); } catch (e) {}
+      try { localStorage.setItem("mf_cache_v3", JSON.stringify({ t: actualizado, r: raw })); } catch (e) {}
       usar();
     } catch (err) {
       toast("Error al sincronizar: " + err.message);
@@ -201,55 +242,13 @@
     pintar();
   }
 
-  function pintarEstado() {
-    const txt = cargando ? "Sincronizando…" : (actualizado ? "Actualizado " + hace(actualizado) : "Mis finanzas");
-    $("statusDesktop").textContent = txt;
-    $("statusMobile").textContent = txt;
-  }
-
-  function ir(id) {
-    sec = id;
-    try { localStorage.setItem("mf_sec_v2", id); } catch (e) {}
-    pintarNav();
-    pintar();
-    window.scrollTo(0, 0);
-  }
-
-  function pintarNav() {
-    const np = pendientes().length;
-    const sn = $("sideNav"); sn.textContent = "";
-    SECCIONES.forEach((s) => {
-      const b = el("button", "nav-item" + (sec === s.id ? " active" : ""));
-      b.type = "button";
-      const left = el("span", null, s.ic + "  " + s.t);
-      b.appendChild(left);
-      if (s.id === "movimientos" && np) b.appendChild(el("span", "nav-badge", String(np)));
-      b.onclick = () => ir(s.id);
-      sn.appendChild(b);
-    });
-
-    const bn = $("bottomNav"); bn.textContent = "";
-    const labels = { inicio: ["⌂", "Inicio"], movimientos: ["⇄", "Movs"], presupuesto: ["◔", "Presup."], huchas: ["◈", "Huchas"], mas: ["⋯", "Más"] };
-    MOBILE_TABS.forEach((id) => {
-      const isMas = id === "mas" && ["calendario", "cuentas", "reglas", "evolucion", "ajustes", "mas"].includes(sec);
-      const b = el("button", "bnav-btn" + (sec === id || isMas ? " active" : ""));
-      b.type = "button";
-      b.appendChild(el("span", "ic", labels[id][0]));
-      b.appendChild(el("span", null, labels[id][1]));
-      b.onclick = () => ir(id);
-      bn.appendChild(b);
-    });
-  }
-
   function pintar() {
     if (!D) return;
-    const info = SECCIONES.find((s) => s.id === sec) || { t: "Más" };
-    $("pageTitle").textContent = info.t;
-    const m = $("main"); m.textContent = "";
+    const m = $("main");
+    m.textContent = "";
     const vistas = {
       inicio: vInicio, movimientos: vMovs, presupuesto: vPresu, huchas: vHuchas,
-      calendario: vCal, cuentas: vCuentas, reglas: vReglas, evolucion: vEvol,
-      ajustes: vAjustes, mas: vMas
+      calendario: vCal, cuentas: vCuentas, reglas: vReglas, evolucion: vEvol, ajustes: vAjustes
     };
     (vistas[sec] || vInicio)(m);
   }
@@ -264,7 +263,71 @@
   function cerrarModal() { $("modal").hidden = true; }
   $("modalClose").onclick = cerrarModal;
   $("modal").onclick = (e) => { if (e.target === $("modal")) cerrarModal(); };
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") cerrarModal(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { cerrarModal(); toggleMenu(false); }
+  });
+
+  function modalPrevisionDetalle(pv) {
+    if (!pv) return;
+    const box = el("div", "stack");
+
+    const resumen = el("div", "card kpi-sage");
+    resumen.appendChild(el("div", "kpi-label", "Saldo estimado dentro de " + pv.dias + " días (" + fechaCorta(pv.hasta) + ")"));
+    resumen.appendChild(el("div", "kpi-val " + (pv.saldoProyectado < 0 ? "neg" : "pos"), eur2.format(pv.saldoProyectado)));
+    resumen.appendChild(el("div", "kpi-sub", "Parte de " + eur2.format(pv.saldoActual) + " actuales · En " + MESES[D.cur - 1] + " llevas gastados " + eur2.format(pv.gastoMesActual || 0)));
+    box.appendChild(resumen);
+
+    const desglose = el("div", "stack");
+    [
+      ["Cobros fijos / habituales previstos", "+" + eur2.format(pv.cobros30d), "pos"],
+      ["Pagos fijos (calendario + recibos habituales)", "−" + eur2.format(pv.pagosFijos30d || 0), "neg"],
+      ["Gasto variable estimado (~" + eur2.format(pv.mediaDiariaVariable || 0) + "/día)", "−" + eur2.format(pv.gastoVariable30d || 0), "neg"]
+    ].forEach(([lbl, val, cls]) => {
+      const r = el("div", "list-row");
+      r.appendChild(el("span", null, lbl));
+      r.appendChild(el("span", "num " + cls, val));
+      desglose.appendChild(r);
+    });
+    box.appendChild(desglose);
+
+    if (pv.diasPico && pv.diasPico.length) {
+      const pDias = el("div", "stack");
+      pDias.appendChild(el("h3", null, "Cuándo gastas más (ritmo habitual)"));
+      pv.diasPico.forEach((d) => {
+        const r = el("div", "list-row");
+        r.appendChild(el("span", null, d.dia + " (" + d.pesoPct + "% del gasto semanal)"));
+        r.appendChild(el("span", "num muted", "~" + eur2.format(d.mediaDiaria) + " / día"));
+        pDias.appendChild(r);
+      });
+      box.appendChild(pDias);
+    }
+
+    if (pv.topPartidas && pv.topPartidas.length) {
+      const pPart = el("div", "stack");
+      pPart.appendChild(el("h3", null, "En qué se irá el gasto variable (30 días)"));
+      pv.topPartidas.forEach((p) => {
+        const r = el("div", "list-row");
+        r.appendChild(el("span", null, p.partida));
+        r.appendChild(el("span", "num", "~" + eur0.format(p.estimado30d)));
+        pPart.appendChild(r);
+      });
+      box.appendChild(pPart);
+    }
+
+    if (pv.proximos && pv.proximos.length) {
+      const pProx = el("div", "stack");
+      pProx.appendChild(el("h3", null, "Movimientos fijos detectados (próximos 30 días)"));
+      pv.proximos.slice(0, 8).forEach((it) => {
+        const r = el("div", "list-row");
+        r.appendChild(el("span", null, fechaCorta(it.fecha) + " · " + it.titulo));
+        r.appendChild(el("span", "num " + (it.cobro ? "pos" : "neg"), (it.cobro ? "+" : "−") + eur2.format(it.importe)));
+        pProx.appendChild(r);
+      });
+      box.appendChild(pProx);
+    }
+
+    abrirModal("Previsión realista a 30 días", box);
+  }
 
   function selectPartidas(selectedVal, includeAuto) {
     const s = el("select");
@@ -382,35 +445,46 @@
     const pv = D.prev30;
     const saldoTotal = D.cuentas.reduce((s, c) => s + c.saldo, 0);
 
-    // KPI Row
+    const head = el("div", "page-greeting");
+    head.appendChild(el("h1", null, "Hola, Pablo"));
+    head.appendChild(el("span", "muted", cap(MESES[D.cur - 1]) + " " + D.year));
+    m.appendChild(head);
+
     const kpis = el("div", "kpi-grid");
 
-    const k1 = el("div", "card");
-    k1.appendChild(el("div", "kpi-label", "Saldo total en cuentas"));
-    k1.appendChild(el("div", "kpi-val", eur2.format(saldoTotal)));
-    k1.appendChild(el("div", "kpi-sub", D.cuentas.length + " cuentas registradas"));
+    // 1. Presupuesto restante del mes
+    const quedaPresu = mm.previsto - mm.gastado;
+    const k1 = el("div", "card kpi-terracotta");
+    k1.appendChild(el("div", "kpi-label", "Puedes gastar en " + MESES[D.cur - 1]));
+    k1.appendChild(el("div", "kpi-val " + (quedaPresu < 0 ? "neg" : ""), (quedaPresu < 0 ? "−" : "") + eur0.format(Math.abs(quedaPresu))));
+    k1.appendChild(el("div", "kpi-sub", eur0.format(mm.gastado) + " gastados de " + eur0.format(mm.previsto)));
     kpis.appendChild(k1);
 
-    const k2 = el("div", "card");
-    k2.appendChild(el("div", "kpi-label", "Previsión a 30 días"));
+    // 2. Previsión realista a 30 días (pulsable para ver análisis completo)
+    const k2 = el("div", "card kpi-sage clickable-card");
+    k2.title = "Pulsa para ver el desglose completo de la previsión";
+    k2.appendChild(el("div", "kpi-label", "Previsión realista 30 días ↗"));
     if (pv) {
       k2.appendChild(el("div", "kpi-val " + (pv.saldoProyectado < 0 ? "neg" : "pos"), eur2.format(pv.saldoProyectado)));
-      k2.appendChild(el("div", "kpi-sub", "Pagos: −" + eur0.format(pv.pagos30d) + " · Cobros: +" + eur0.format(pv.cobros30d)));
+      const picoTxt = (pv.diasPico && pv.diasPico[0]) ? ("Pico: " + pv.diasPico[0].dia.toLowerCase() + "s") : "";
+      k2.appendChild(el("div", "kpi-sub", "Gasto est.: −" + eur0.format(pv.pagos30d) + (picoTxt ? " · " + picoTxt : "")));
+      k2.onclick = () => modalPrevisionDetalle(pv);
     } else {
       k2.appendChild(el("div", "kpi-val", "—"));
     }
     kpis.appendChild(k2);
 
-    const quedaPresu = mm.previsto - mm.gastado;
-    const k3 = el("div", "card");
-    k3.appendChild(el("div", "kpi-label", "Presupuesto de " + MESES[D.cur - 1]));
-    k3.appendChild(el("div", "kpi-val " + (quedaPresu < 0 ? "neg" : "pos"), (quedaPresu < 0 ? "−" : "") + eur0.format(Math.abs(quedaPresu))));
-    k3.appendChild(el("div", "kpi-sub", eur0.format(mm.gastado) + " gastados de " + eur0.format(mm.previsto)));
+    // 3. Saldo total en cuentas
+    const k3 = el("div", "card clickable-card");
+    k3.appendChild(el("div", "kpi-label", "Saldo en cuentas"));
+    k3.appendChild(el("div", "kpi-val", eur2.format(saldoTotal)));
+    k3.appendChild(el("div", "kpi-sub", D.cuentas.length + " cuentas · Ver detalle ↗"));
+    k3.onclick = () => ir("cuentas");
     kpis.appendChild(k3);
 
     m.appendChild(kpis);
 
-    // Alerta pendientes
+    // Alerta de movimientos sin clasificar
     const np = pendientes().length;
     if (np) {
       const al = el("div", "card row-between");
@@ -421,13 +495,12 @@
       m.appendChild(al);
     }
 
-    // Grid principal
     const grid = el("div", "dash-grid");
 
-    // Izquierda: Últimos movimientos
+    // Últimos movimientos
     const cMov = el("div", "card");
     const hMov = el("div", "card-head");
-    hMov.appendChild(el("h2", null, "Últimos movimientos"));
+    hMov.appendChild(el("h2", null, "Movimientos recientes"));
     const bVerM = el("button", "btn ghost sm", "Ver todos"); bVerM.onclick = () => ir("movimientos");
     hMov.appendChild(bVerM); cMov.appendChild(hMov);
 
@@ -443,29 +516,31 @@
     });
     grid.appendChild(cMov);
 
-    // Derecha: Próximos 30 días + Top categorías
+    // Columna derecha: Dónde gastas + Próximos fijos
     const colR = el("div", "stack");
-    if (pv && pv.proximos.length) {
-      const cProx = el("div", "card");
-      const hp = el("div", "card-head");
-      hp.appendChild(el("h2", null, "Próximos pagos y cobros"));
-      const bCal = el("button", "btn ghost sm", "Calendario"); bCal.onclick = () => ir("calendario");
-      hp.appendChild(bCal); cProx.appendChild(hp);
-      pv.proximos.slice(0, 5).forEach((it) => {
+
+    if (pv && pv.topPartidas && pv.topPartidas.length) {
+      const cEst = el("div", "card");
+      const he = el("div", "card-head");
+      he.appendChild(el("h2", null, "En qué gastarás (próximos 30d)"));
+      const bDet = el("button", "btn ghost sm", "Detalle"); bDet.onclick = () => modalPrevisionDetalle(pv);
+      he.appendChild(bDet); cEst.appendChild(he);
+
+      pv.topPartidas.slice(0, 4).forEach((pt) => {
         const r = el("div", "list-row");
-        r.appendChild(el("span", null, fechaCorta(it.fecha) + " · " + it.titulo));
-        r.appendChild(el("span", "num " + (it.cobro ? "pos" : "neg"), (it.cobro ? "+" : "−") + eur2.format(it.importe)));
-        cProx.appendChild(r);
+        r.appendChild(el("span", null, pt.partida));
+        r.appendChild(el("span", "num muted", "~" + eur0.format(pt.estimado30d)));
+        cEst.appendChild(r);
       });
-      colR.appendChild(cProx);
+      colR.appendChild(cEst);
     }
 
     const cCat = el("div", "card");
     const hc = el("div", "card-head");
-    hc.appendChild(el("h2", null, "Progreso del presupuesto"));
+    hc.appendChild(el("h2", null, "Presupuesto del mes"));
     const bPr = el("button", "btn ghost sm", "Editar"); bPr.onclick = () => ir("presupuesto");
     hc.appendChild(bPr); cCat.appendChild(hc);
-    mm.cats.filter((c) => c.previsto > 0 || c.real > 0).sort((a, b) => b.real - a.real).slice(0, 5).forEach((c) => {
+    mm.cats.filter((c) => c.previsto > 0 || c.real > 0).sort((a, b) => b.real - a.real).slice(0, 4).forEach((c) => {
       const w = el("div"); w.style.marginBottom = "10px";
       const top = el("div", "row-between");
       top.appendChild(el("span", null, c.nombre));
@@ -495,6 +570,7 @@
   }
 
   function vMovs(m) {
+    m.appendChild(el("h1", null, "Movimientos"));
     const bar = el("div", "wrap-row");
     bar.appendChild(selectorMes());
     const q = el("input"); q.type = "search"; q.placeholder = "Buscar concepto, partida o cuenta…"; q.value = movBusca; q.style.flex = "1 1 200px";
@@ -559,6 +635,7 @@
   }
 
   function vPresu(m) {
+    m.appendChild(el("h1", null, "Presupuesto"));
     const mm = calcMes(mesSel);
     const top = el("div", "row-between");
     top.appendChild(selectorMes());
@@ -594,7 +671,7 @@
 
     mm.cats.forEach((cat) => {
       const trH = el("tr");
-      const tdH = el("td", null, cat.nombre); tdH.colSpan = 3; tdH.style.fontWeight = "600"; tdH.style.background = "rgba(255,255,255,.025)";
+      const tdH = el("td", null, cat.nombre); tdH.colSpan = 3; tdH.style.fontWeight = "600"; tdH.style.background = "rgba(36,31,28,.03)";
       trH.appendChild(tdH); tb.appendChild(trH);
 
       cat.partidas.forEach((p) => {
@@ -628,8 +705,9 @@
   }
 
   function vHuchas(m) {
+    m.appendChild(el("h1", null, "Huchas"));
     const total = D.huchas.reduce((s, h) => s + h.tengo, 0);
-    const c0 = el("div", "card row-between");
+    const c0 = el("div", "card kpi-sage row-between");
     const d0 = el("div");
     d0.appendChild(el("div", "kpi-label", "Total apartado en huchas"));
     d0.appendChild(el("div", "kpi-val pos", eur2.format(total)));
@@ -687,6 +765,7 @@
   }
 
   function vCal(m) {
+    m.appendChild(el("h1", null, "Calendario"));
     const dim = new Date(calY, calM, 0).getDate();
     const porDia = {};
     D.cal.forEach((e) => {
@@ -768,14 +847,15 @@
   }
 
   function vCuentas(m) {
+    m.appendChild(el("h1", null, "Cuentas"));
     const tot = D.cuentas.reduce((s, c) => s + c.saldo, 0);
-    const c0 = el("div", "card");
+    const c0 = el("div", "card kpi-terracotta");
     c0.appendChild(el("div", "kpi-label", "Total entre todas tus cuentas"));
     c0.appendChild(el("div", "kpi-val", eur2.format(tot)));
     m.appendChild(c0);
 
     const c = el("div", "card");
-    c.appendChild(el("h2", null, "Cuentas"));
+    c.appendChild(el("h2", null, "Saldos actuales"));
     D.cuentas.forEach((cta) => {
       const r = el("div", "list-row");
       const l = el("div");
@@ -806,6 +886,7 @@
   }
 
   function vReglas(m) {
+    m.appendChild(el("h1", null, "Reglas automáticas"));
     const top = el("div", "wrap-row");
     const q = el("input"); q.type = "search"; q.placeholder = "Buscar regla…"; q.value = reglaBusca; q.style.flex = "1 1 200px";
     const bNew = el("button", "btn primary", "+ Nueva regla");
@@ -862,6 +943,7 @@
   }
 
   function vEvol(m) {
+    m.appendChild(el("h1", null, "Evolución anual"));
     const datos = D.meses.map((x) => { const s = calcMes(x); return { m: x, i: s.ingresos, g: s.gastado }; });
     const max = Math.max(...datos.map((d) => Math.max(d.i, d.g, 1)));
     const c = el("div", "card");
@@ -894,17 +976,31 @@
     tbl.appendChild(tb); ct.appendChild(tbl); m.appendChild(ct);
   }
 
-  function vMas(m) {
-    const c = el("div", "card stack");
-    [["calendario", "Calendario de pagos y cobros"], ["cuentas", "Cuentas y saldos"], ["reglas", "Reglas automáticas"], ["evolucion", "Evolución anual"], ["ajustes", "Ajustes de conexión"]].forEach(([id, txt]) => {
-      const b = el("button", "btn full", txt); b.style.textAlign = "left";
-      b.onclick = () => ir(id);
-      c.appendChild(b);
-    });
-    m.appendChild(c);
-  }
-
   function vAjustes(m) {
+    m.appendChild(el("h1", null, "Ajustes"));
+
+    const cImp = el("div", "card stack");
+    cImp.appendChild(el("h2", null, "Importador de extractos (Drive)"));
+    cImp.appendChild(el("p", "muted", "Revisa al instante tu carpeta Extractos en Google Drive, importa los movimientos nuevos a tu hoja y mueve los PDFs a Procesados."));
+    const bImp = el("button", "btn primary", "Ejecutar importador ahora");
+    bImp.type = "button";
+    bImp.onclick = async () => {
+      bImp.disabled = true;
+      bImp.textContent = "Procesando extractos…";
+      try {
+        const n = await api("procesarExtractos");
+        toast(n > 0 ? (n + (n === 1 ? " extracto procesado." : " extractos procesados.")) : "No había extractos nuevos en Drive.");
+        if (n > 0) await cargar();
+      } catch (err) {
+        toast("Error al importar: " + err.message);
+      } finally {
+        bImp.disabled = false;
+        bImp.textContent = "Ejecutar importador ahora";
+      }
+    };
+    cImp.appendChild(bImp);
+    m.appendChild(cImp);
+
     const c = el("div", "card stack");
     c.appendChild(el("h2", null, "Conexión con Google Sheets"));
     const f = el("form", "stack");
@@ -926,7 +1022,7 @@
     const bOut = el("button", "btn danger", "Desconectar este dispositivo");
     bOut.onclick = () => {
       localStorage.removeItem("mf_cfg_v2");
-      localStorage.removeItem("mf_cache_v2");
+      localStorage.removeItem("mf_cache_v3");
       location.reload();
     };
     c.appendChild(bOut);
@@ -934,10 +1030,9 @@
   }
 
   /* ---------- Arranque ---------- */
-  $("btnAddDesktop").onclick = () => modalMovimiento(null);
-  $("btnAddMobile").onclick = () => modalMovimiento(null);
-  $("btnSyncDesktop").onclick = cargar;
-  $("btnSyncMobile").onclick = cargar;
+  $("brandHome").onclick = () => ir("inicio");
+  $("btnAdd").onclick = () => modalMovimiento(null);
+  $("btnSync").onclick = cargar;
 
   $("setupForm").onsubmit = async (e) => {
     e.preventDefault();
@@ -948,7 +1043,7 @@
       const data = await api("getDatos");
       localStorage.setItem("mf_cfg_v2", JSON.stringify(cfg));
       raw = data; actualizado = Date.now();
-      localStorage.setItem("mf_cache_v2", JSON.stringify({ t: actualizado, r: raw }));
+      localStorage.setItem("mf_cache_v3", JSON.stringify({ t: actualizado, r: raw }));
       $("setupScreen").hidden = true;
       $("appShell").hidden = false;
       usar();
@@ -965,7 +1060,7 @@
   try {
     const saved = JSON.parse(localStorage.getItem("mf_cfg_v2") || "null");
     if (saved && saved.url && saved.token) cfg = saved;
-    const savedSec = localStorage.getItem("mf_sec_v2");
+    const savedSec = localStorage.getItem("mf_sec_v3");
     if (savedSec) sec = savedSec;
   } catch (e) {}
 
@@ -974,7 +1069,7 @@
   } else {
     $("appShell").hidden = false;
     try {
-      const cache = JSON.parse(localStorage.getItem("mf_cache_v2") || "null");
+      const cache = JSON.parse(localStorage.getItem("mf_cache_v3") || "null");
       if (cache && cache.r) { raw = cache.r; actualizado = cache.t; usar(); }
     } catch (e) {}
     cargar();
