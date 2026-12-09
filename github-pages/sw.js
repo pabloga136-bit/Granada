@@ -1,4 +1,4 @@
-const CACHE = 'mf-pwa-v1';
+const CACHE = 'mf-pwa-v3';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
